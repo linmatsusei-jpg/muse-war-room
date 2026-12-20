@@ -1,0 +1,43 @@
+{
+  "name": "muse-war-room",
+  "version": "2.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Muse Amigos — Self-hosted Cloudflare Workers + SQLite Durable Objects real-time war room for Supervisor, human collaborators, and unlimited Meta Muse AI agents",
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "cf-typegen": "wrangler types",
+    "test:e2e": "node tests/e2e.mjs",
+    "test:hardening": "node tests/hardening.mjs",
+    "test:regression": "node tests/regression.mjs",
+    "test:regression2": "node tests/regression2.mjs",
+    "test:regression3": "node tests/regression3.mjs",
+    "test:regression4": "node tests/regression4.mjs",
+    "test:regression5": "node tests/regression5.mjs",
+    "test:regression6": "node tests/regression6.mjs",
+    "test:regression7": "node tests/regression7.mjs",
+    "test:cloud-bridge": "node tests/cloud-bridge.mjs"
+  },
+  "cloudflare": {
+    "bindings": {
+      "SUPERVISOR_TOKEN": {
+        "description": "【必填】管理員密碼：用密碼管理器產生 32 字元以上隨機字串並存好（登入戰情室用）。不要自己想、不要用生日。"
+      },
+      "MUSE_A_TOKEN": {
+        "description": "【隨便填】Muse A 初始密鑰：32 字元以上高熵亂數（至少 10 種不同字元），進站後可在「⚙ 設定 → 與會者與密鑰」一鍵換發。"
+      },
+      "MUSE_B_TOKEN": {
+        "description": "【隨便填】Muse B 初始密鑰：32 字元以上高熵亂數（至少 10 種不同字元），進站後可在「⚙ 設定 → 與會者與密鑰」一鍵換發。"
+      }
+    }
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.0.0",
+    "typescript": "^5.7.3",
+    "wrangler": "^4.0.0"
+  }
+}

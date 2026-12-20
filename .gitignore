@@ -1,0 +1,11 @@
+node_modules/
+.wrangler/
+.dev.vars
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+agent-kit/.state_*.json
+agent-kit/.env
+tokens.json
+*.zip

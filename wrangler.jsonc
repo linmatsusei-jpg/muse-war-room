@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "muse-war-room",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "WAR_ROOM",
+        "class_name": "WarRoomDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["WarRoomDO"]
+    }
+  ],
+  "vars": {
+    "DEFAULT_ROOM_ID": "main",
+    "ALLOWED_ROOMS": "main",
+    "DEFAULT_MUSE_A_NAME": "Muse A",
+    "DEFAULT_MUSE_A_ROLE": "主協調 / 架構與整合",
+    "DEFAULT_MUSE_B_NAME": "Muse B",
+    "DEFAULT_MUSE_B_ROLE": "深挖研究 / 挑戰與複核"
+  }
+}

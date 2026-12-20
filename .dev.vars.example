@@ -1,0 +1,20 @@
+# Copy this file to .dev.vars for local development (`npm run dev`).
+# When deploying via the "Deploy to Cloudflare" button, Cloudflare reads the
+# uncommented keys below as Worker Secret prompts during setup.
+# Generate strong random tokens (≥32 chars, 10+ distinct characters, e.g. `openssl rand -hex 24`).
+# NEVER use placeholder strings like `replace-with-*` — the Worker rejects them.
+
+SUPERVISOR_TOKEN=replace-with-strong-supervisor-token
+MUSE_A_TOKEN=replace-with-strong-muse-a-token
+MUSE_B_TOKEN=replace-with-strong-muse-b-token
+
+# Local-only flag allowing dynamic e2e-* rooms for `npm run test:e2e`.
+# Uncomment ONLY in your local `.dev.vars`; NEVER set this in production!
+# ALLOW_E2E_ROOMS=true
+
+# Optional Cloudflare Access Zero Trust cryptographic JWT verification.
+# ALL THREE must be configured together (raw Cf-Access-Authenticated-User-Email header is NEVER trusted alone):
+# CF_ACCESS_TEAM_DOMAIN=your-team.cloudflareaccess.com
+# CF_ACCESS_AUD=your-access-application-aud-tag
+# CF_ACCESS_ALLOWED_EMAIL=you@example.com
+

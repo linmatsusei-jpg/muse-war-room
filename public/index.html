@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Muse Amigos · Cloudflare War Room</title>
+  <meta name="description" content="監督者與多位 Meta Muse AI 及協作者即時討論、確認分工與平行執行的 Cloudflare 一站式無邊框戰情室。" />
+  <meta name="theme-color" content="#F2F1EC" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%231D2330'/%3E%3Ccircle cx='11.5' cy='16' r='4.2' fill='%2314B8A6'/%3E%3Ccircle cx='20.5' cy='16' r='4.2' fill='%23F59E0B'/%3E%3C/svg%3E" />
+  <link rel="manifest" href="/manifest.json" />
+  <!-- No third-party fonts: system font stack only (fork hardening) -->
+  <link rel="stylesheet" href="/styles.css?v=20261218e" />
+</head>
+<body>
+  <!-- Universal Auth Gate Modal (supports Supervisor OR any Participant Token) -->
+  <div id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <div class="auth-card">
+      <div class="auth-eyebrow">CLOUDFLARE WAR ROOM · ROLE-AWARE ACCESS</div>
+      <h2 id="auth-title" class="auth-heading">進入 Muse Amigos</h2>
+      <p class="auth-desc">
+        請輸入你的 <strong>存取 Token</strong>（可使用監督者密鑰，或任一位與會者的專屬 Token 登入，系統將自動帶入對應身分與專屬資料視角）。
+      </p>
+      <form id="auth-form" class="auth-form">
+        <label class="field-label" for="auth-token-input">存取 Token</label>
+        <input
+          id="auth-token-input"
+          class="text-input mono-input"
+          type="password"
+          autocomplete="current-password"
+          placeholder="貼上 SUPERVISOR_TOKEN 或與會者 Token…"
+          required
+        />
+        <label class="checkbox-row">
+          <input id="auth-remember" type="checkbox" />
+          <span>在此分頁記住登入（sessionStorage，關閉分頁即清除；共用電腦請勿勾選）</span>
+        </label>
+        <div id="auth-error" class="form-error hidden" role="alert"></div>
+        <button id="auth-submit-btn" type="submit" class="btn btn-primary btn-full">
+          驗證身分並進入戰情室
+        </button>
+      </form>
+      <p class="auth-footnote">
+        所有角色權限皆由後端強制驗證：僅監督者可確認分工、刪訊息、刪議題與換發密鑰；與會者登入後將以自身視角檢視專屬任務。
+      </p>
+    </div>
+  </div>
+
+  <!-- Main Application Shell (Borderless Tonal Layout) -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Top Command Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-title-row">
+          <h1 id="room-title" class="room-title" title="點擊可修改戰情室名稱">Muse Amigos</h1>
+          <button id="btn-rename-room" type="button" class="btn-rename-inline supervisor-only" title="快速更改房間名稱" aria-label="修改房間名稱">✎</button>
+          <span id="ws-status" class="conn-badge conn-connecting" title="即時連線狀態">
+            <span class="conn-dot"></span>
+            <span id="ws-status-text">連線中</span>
+          </span>
+          <span id="viewer-badge" class="viewer-badge hidden" title="目前登入身分"></span>
+        </div>
+        <div class="meta-strip">
+          <span id="phase-badge" class="phase-badge phase-IDLE">待機中</span>
+          <select id="topbar-mode-select" class="mode-select-pill supervisor-only" aria-label="切換互動模式" title="快速切換互動模式主題">
+            <option value="discuss_and_dispatch">💬 討論＋派單</option>
+            <option value="brainstorm">💡 腦力激盪</option>
+            <option value="debate_review">⚔️ 紅藍攻防／審查</option>
+            <option value="standup_sync">📋 輪流簡報同步</option>
+            <option value="dispatch_only">🔒 純派單模式</option>
+          </select>
+          <span id="mode-badge" class="meta-pill participant-only hidden" title="互動模式">💬 討論＋派單</span>
+          <span id="turn-counter" class="meta-pill mono-text" title="討論輪次與每日派單統計">討論輪次 0 / 6</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <!-- Dynamic Participant Live Presence Strip (click chip as Supervisor to quick-rename) -->
+        <div id="presence-group" class="presence-group" aria-label="與會者連線狀態"></div>
+
+        <!-- Primary Controls -->
+        <div class="control-group">
+          <div class="layout-toggle-group" role="group" aria-label="版面比例切換">
+            <button type="button" class="layout-btn active" data-layout="70-30" title="對話 70% / 看板 30%">70/30</button>
+            <button type="button" class="layout-btn" data-layout="50-50" title="對話 50% / 看板 50%">50/50</button>
+            <button type="button" class="layout-btn" data-layout="100-0" title="收合看板，全寬對話">全寬</button>
+          </div>
+          <button id="btn-pause-resume" type="button" class="btn btn-soft-danger supervisor-only" title="緊急暫停或恢復">
+            ⏸ 暫停
+          </button>
+          <button id="btn-settings" type="button" class="btn btn-soft supervisor-only" title="房間、與會者與密鑰設定">
+            ⚙ 設定
+          </button>
+          <button id="btn-participant-logout" type="button" class="btn btn-soft participant-only hidden" title="切換身分或登出">
+            切換帳號
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Browser-Style Horizontal Topic Tab Bar -->
+    <div class="topic-bar" role="tablist" aria-label="議題分頁列">
+      <div id="topic-tabs" class="topic-tabs"></div>
+      <button id="btn-new-topic" type="button" class="topic-add-btn supervisor-only" title="開啟全新的獨立議題頁面">
+        ＋ 新議題
+      </button>
+    </div>
+
+    <!-- Mobile Navigation Tabs -->
+    <nav class="mobile-tabs" aria-label="檢視切換">
+      <button id="tab-chat" type="button" class="mobile-tab active" data-pane="chat">
+        即時討論
+      </button>
+      <button id="tab-tasks" type="button" class="mobile-tab" data-pane="tasks">
+        分工看板 <span id="mobile-task-count" class="tab-count">0</span>
+      </button>
+    </nav>
+
+    <!-- Main 2-Column Borderless Workspace -->
+    <main id="workspace" class="workspace layout-70-30">
+      <!-- Left Column: Live Chat Surface -->
+      <section id="pane-chat" class="chat-pane active" aria-label="即時討論室">
+        <!-- Contextual Action Banner -->
+        <div id="action-banner" class="action-banner hidden" role="status">
+          <div class="banner-text">
+            <strong id="banner-title"></strong>
+            <span id="banner-desc"></span>
+          </div>
+          <div id="banner-actions" class="banner-actions"></div>
+        </div>
+
+        <!-- Message Stream -->
+        <div id="message-list" class="message-list" role="log" aria-live="polite">
+          <div id="empty-chat" class="empty-state">
+            <p class="empty-title">此議題頁面已就緒</p>
+            <p class="empty-sub">
+              直接輸入議題讓與會 AI 即時討論並提出分工草案，或點下方標籤精準指派。每則訊息皆可引用、複製，管理者可隨時刪除。
+            </p>
+          </div>
+        </div>
+
+        <!-- Floor Indicator -->
+        <div id="floor-bar" class="floor-bar hidden">
+          <span class="floor-dot"></span>
+          <span id="floor-text"></span>
+        </div>
+
+        <!-- Floating Borderless Composer Dock -->
+        <div class="composer-dock">
+          <!-- Active Quote Preview Bar -->
+          <div id="quote-bar" class="quote-bar hidden">
+            <div class="quote-bar-body">
+              <span class="quote-bar-label">引用 <strong id="quote-sender"></strong></span>
+              <span id="quote-excerpt" class="quote-bar-excerpt"></span>
+            </div>
+            <button id="btn-cancel-quote" type="button" class="btn-icon" aria-label="取消引用">✕</button>
+          </div>
+
+          <div class="composer-meta-row">
+            <span id="composer-as-badge" class="composer-as-badge"></span>
+            <div id="quick-chips" class="quick-chips" aria-label="快捷指令"></div>
+          </div>
+
+          <form id="composer-form" class="composer-form">
+            <textarea
+              id="composer-input"
+              class="composer-input"
+              rows="2"
+              placeholder="輸入指示或討論內容，支援貼上長文…（Enter 傳送，Shift+Enter 換行）"
+            ></textarea>
+            <button id="composer-send-btn" type="submit" class="btn btn-primary composer-send">
+              傳送
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Draggable Column Resizer (Desktop) -->
+      <div id="workspace-resizer" class="workspace-resizer" role="separator" aria-orientation="vertical" title="左右拖曳調整對話與看板比例"></div>
+
+      <!-- Right Column: Compact List-Style Task Board -->
+      <aside id="pane-tasks" class="tasks-pane" aria-label="分工與確認看板">
+        <div class="pane-header">
+          <div>
+            <h2 class="pane-title">分工與確認看板</h2>
+            <p id="pane-sub-text" class="pane-sub">點擊任一列檢視完整範圍與進度</p>
+          </div>
+          <button id="btn-add-task" type="button" class="btn btn-soft btn-sm" title="新增或提案任務">
+            ＋ 新增
+          </button>
+        </div>
+
+        <!-- Proposed Drafts Compact List -->
+        <div class="task-section">
+          <div class="section-header">
+            <span class="section-label">待確認草案</span>
+            <span id="proposed-count" class="count-pill">0</span>
+          </div>
+          <div id="proposed-list" class="task-compact-list"></div>
+          <div id="confirm-bar" class="confirm-bar hidden supervisor-only">
+            <button id="btn-confirm-all" type="button" class="btn btn-confirm btn-full">
+              ✓ 確認全部草案並啟動平行分工
+            </button>
+          </div>
+        </div>
+
+        <!-- Active & Completed Compact List -->
+        <div class="task-section">
+          <div class="section-header">
+            <span id="active-section-label" class="section-label">已確認執行與驗收</span>
+            <span id="active-count" class="count-pill">0</span>
+          </div>
+          <div id="active-list" class="task-compact-list"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Batch Confirm Modal: versions are snapshotted when opened; if a draft
+       changes while open, submission is blocked until re-review. -->
+  <div id="confirm-all-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-all-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="confirm-all-title" class="modal-title">確認全部草案</h2>
+        <button id="btn-close-confirm-all" type="button" class="btn-icon" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="field-hint">以下清單與版本為開啟本視窗當下的快照。送出時後端會逐項比對版本；期間若有草案被修改或新增，整批不會派單，必須重新檢視。</p>
+        <div id="confirm-all-list" class="task-compact-list"></div>
+        <p id="confirm-all-changed" class="field-hint hidden">⚠️ 草案在視窗開啟期間已變動（修改／新增／移除）。請關閉視窗重新檢視後再確認，不會以新版本自動送出。</p>
+        <div class="modal-footer">
+          <button id="btn-cancel-confirm-all" type="button" class="btn btn-soft">取消</button>
+          <button id="btn-submit-confirm-all" type="button" class="btn btn-confirm">確認派單</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Task Detail Modal (Opens when clicking any compact task row) -->
+  <div id="task-detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="td-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="td-header-meta">
+          <span id="td-id" class="mono-pill-soft"></span>
+          <span id="td-status" class="status-badge"></span>
+          <span id="td-scope" class="scope-badge hidden"></span>
+        </div>
+        <button id="btn-close-task-detail" type="button" class="btn-icon" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <h2 id="td-title" class="td-heading"></h2>
+        <div id="td-people" class="td-people"></div>
+
+        <div class="td-section">
+          <div class="td-label">工作說明與範圍</div>
+          <div id="td-desc" class="td-content"></div>
+        </div>
+
+        <div id="td-forbidden-wrap" class="td-section td-forbidden hidden">
+          <div class="td-label">禁止事項（受 scope_hash 鎖定）</div>
+          <div id="td-forbidden" class="td-content"></div>
+        </div>
+
+        <div id="td-deliverable-wrap" class="td-section hidden">
+          <div class="td-label">預期交付物</div>
+          <div id="td-deliverable" class="td-content"></div>
+        </div>
+
+        <div id="td-lease-wrap" class="td-section hidden">
+          <div class="td-label">執行租約期限</div>
+          <div id="td-lease" class="td-content mono-text"></div>
+        </div>
+
+        <div class="td-section">
+          <div class="td-label">最新進度備註</div>
+          <div id="td-note" class="td-content"></div>
+        </div>
+
+        <!-- Participant / Assignee quick progress update panel -->
+        <div id="td-progress-editor" class="td-progress-editor hidden">
+          <label class="field-label" for="td-note-input">更新進度或複核意見</label>
+          <textarea id="td-note-input" class="text-area" rows="2" placeholder="輸入執行進度、交付連結或複核結論…"></textarea>
+        </div>
+
+        <div id="td-actions" class="modal-footer td-actions"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Task Modal -->
+  <div id="task-editor-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="task-editor-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="task-editor-heading" class="modal-title">新增分工任務</h2>
+        <button id="btn-cancel-task" type="button" class="btn-icon" aria-label="關閉">✕</button>
+      </div>
+      <form id="task-editor-form" class="modal-body">
+        <input type="hidden" id="task-edit-id" value="" />
+        <label class="field-label" for="task-title-input">任務標題</label>
+        <input id="task-title-input" class="text-input" type="text" placeholder="例：整理 Cloudflare Workers 免費額度限制" required />
+
+        <label class="field-label" for="task-desc-input">說明與範圍</label>
+        <textarea id="task-desc-input" class="text-area" rows="3" placeholder="明確說明要做什麼…"></textarea>
+
+        <label class="field-label" for="task-forbidden-input">禁止事項（選填，受 scope_hash 鎖定）</label>
+        <input id="task-forbidden-input" class="text-input" type="text" placeholder="例：禁止對外寄信、禁止動生產環境設定" />
+
+        <label class="field-label" for="task-deliverable-input">預期交付物</label>
+        <input id="task-deliverable-input" class="text-input" type="text" placeholder="例：結構化比較表 + 官方來源連結" />
+
+        <div class="settings-split">
+          <div>
+            <label class="field-label" for="task-assignee-select">執行負責人</label>
+            <select id="task-assignee-select" class="select-input"></select>
+          </div>
+          <div>
+            <label class="field-label" for="task-reviewer-select">複核者</label>
+            <select id="task-reviewer-select" class="select-input"></select>
+          </div>
+        </div>
+
+        <label id="task-confirm-now-wrap" class="checkbox-row supervisor-only">
+          <input id="task-confirm-now" type="checkbox" />
+          <span>直接確認並立刻啟動執行（跳過草案狀態）</span>
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-cancel-task-2" class="btn btn-soft btn-sm">取消</button>
+          <button type="submit" class="btn btn-primary btn-sm">儲存任務</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Tabbed Settings Modal (Supervisor only) -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <h2 id="settings-title" class="modal-title">戰情室設定與密鑰管理</h2>
+        <button id="btn-close-settings" type="button" class="btn-icon" aria-label="關閉">✕</button>
+      </div>
+
+      <div class="settings-tabs" role="tablist">
+        <button type="button" class="settings-tab active" data-stab="general">基本與個人</button>
+        <button type="button" class="settings-tab" data-stab="members">與會者與密鑰</button>
+        <button type="button" class="settings-tab" data-stab="cloudflare">Cloudflare 與安全</button>
+      </div>
+
+      <!-- Tab 1: General & Supervisor Nickname/Title -->
+      <form id="settings-form" class="modal-body settings-panel active" data-spanel="general">
+        <label class="field-label" for="set-room-title">戰情室名稱</label>
+        <input id="set-room-title" class="text-input" type="text" required />
+
+        <div class="settings-split">
+          <div>
+            <label class="field-label" for="set-sup-name">你的暱稱（主人名稱）</label>
+            <input id="set-sup-name" class="text-input" type="text" maxlength="32" placeholder="例：阿明 / Chele" required />
+          </div>
+          <div>
+            <label class="field-label" for="set-sup-title">旁掛頭銜徽章</label>
+            <input id="set-sup-title" class="text-input" type="text" maxlength="20" placeholder="例：監督者 / 管理員" required />
+          </div>
+        </div>
+
+        <div class="settings-split">
+          <div>
+            <label class="field-label" for="set-room-mode">互動模式主題</label>
+            <select id="set-room-mode" class="select-input">
+              <option value="discuss_and_dispatch">💬 討論＋派單（標準戰情，收斂後提草案）</option>
+              <option value="brainstorm">💡 腦力激盪（放寬輪次，發散創意共創）</option>
+              <option value="debate_review">⚔️ 紅藍攻防／審查（反方挑錯、挑戰風險）</option>
+              <option value="standup_sync">📋 輪流簡報同步（每人回報 1 輪即收斂）</option>
+              <option value="dispatch_only">🔒 純派單模式（禁止互聊，只跑任務卡）</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="set-ui-theme">介面外觀主題</label>
+            <select id="set-ui-theme" class="select-input">
+              <option value="paper">溫潤紙張（暖石白）</option>
+              <option value="midnight">深夜墨藍（無邊框深色）</option>
+              <option value="sage">霧林青綠（柔和植物綠）</option>
+              <option value="lavender">晨霧暮紫（優雅冷灰紫）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="settings-split">
+          <div>
+            <label class="field-label" for="set-max-turns">單輪討論上限</label>
+            <input id="set-max-turns" class="text-input mono-input" type="number" min="2" max="30" required />
+          </div>
+          <div>
+            <label class="field-label" for="set-max-pings">執行期互問上限</label>
+            <input id="set-max-pings" class="text-input mono-input" type="number" min="0" max="20" required />
+          </div>
+        </div>
+
+        <div class="settings-split">
+          <div>
+            <label class="field-label" for="set-daily-limit">每日派單上限</label>
+            <input id="set-daily-limit" class="text-input mono-input" type="number" min="1" max="200" required />
+          </div>
+          <div>
+            <label class="field-label" for="set-lease-min">任務租約期限（分鐘）</label>
+            <input id="set-lease-min" class="text-input mono-input" type="number" min="5" max="1440" required />
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="set-require-review" type="checkbox" />
+          <span>強制複核：負責人須先送「複核中」，由複核者或監督者標記完成（預設關閉）</span>
+        </label>
+
+        <div class="modal-footer">
+          <div class="control-group">
+            <button id="btn-logout" type="button" class="btn btn-soft-danger btn-sm">登出</button>
+            <button id="btn-export" type="button" class="btn btn-soft btn-sm">匯出 JSON</button>
+            <button id="btn-export-md" type="button" class="btn btn-soft btn-sm">匯出對話 MD</button>
+            <button id="btn-export-txt" type="button" class="btn btn-soft btn-sm">匯出對話 TXT</button>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">儲存設定</button>
+        </div>
+      </form>
+
+      <!-- Tab 2: Unlimited Members + Token Rotation/Replacement -->
+      <div class="modal-body settings-panel" data-spanel="members">
+        <p class="field-hint" style="margin:0 0 2px;">
+          點任一成員的 <strong>📋 接入指令</strong> 可隨時取得人類／AI 加入步驟；點 <strong>一鍵換發新 Token</strong> 或在下方新增成員時，會彈出一次性密鑰視窗；Token 只顯示一次、不會被帶入任何邀請文字，請經安全管道交付。
+        </p>
+
+        <!-- Existing Members List -->
+        <div id="members-list" class="members-list"></div>
+
+        <!-- Add New Participant Form -->
+        <form id="add-member-form" class="add-member-card">
+          <div class="add-member-title">＋ 加入新與會者（不限人數）</div>
+          <div class="settings-split">
+            <div>
+              <label class="field-label" for="new-member-name">名稱</label>
+              <input id="new-member-name" class="text-input" type="text" placeholder="例：Muse C / 法務審查" required />
+            </div>
+            <div>
+              <label class="field-label" for="new-member-role">角色定位</label>
+              <input id="new-member-role" class="text-input" type="text" placeholder="例：資料查核 / 設計顧問" />
+            </div>
+          </div>
+          <div class="settings-split">
+            <div>
+              <label class="field-label" for="new-member-id">自訂 ID（選填，留空自動編號）</label>
+              <input id="new-member-id" class="text-input mono-input" type="text" placeholder="例：muse_c 或 reviewer_1" />
+            </div>
+            <div>
+              <label class="field-label" for="new-member-color">對話框對比色</label>
+              <select id="new-member-color" class="select-input">
+                <option value="indigo">靛藍（Indigo）</option>
+                <option value="rose">玫瑰紅（Rose）</option>
+                <option value="emerald">翠綠（Emerald）</option>
+                <option value="violet">薰衣紫（Violet）</option>
+                <option value="sky">天藍（Sky）</option>
+                <option value="teal">青綠（Teal）</option>
+                <option value="amber">暖琥珀（Amber）</option>
+                <option value="slate">霧灰藍（Slate）</option>
+              </select>
+            </div>
+          </div>
+          <label class="field-label" for="new-member-token">自訂初始 Token（選填，留空自動生成 256-bit 隨機密鑰）</label>
+          <input id="new-member-token" class="text-input mono-input" type="text" placeholder="留空自動生成，或輸入 ≥32 字元高熵自訂密鑰…" />
+          <div class="editor-actions">
+            <button type="submit" class="btn btn-primary btn-sm">加入並核發 Token</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Tab 3: Cloudflare Secrets Status & Security Links -->
+      <div class="modal-body settings-panel" data-spanel="cloudflare">
+        <div id="security-status-box" class="security-cards"></div>
+
+        <div class="cf-links-card">
+          <div class="add-member-title">Cloudflare 主控台與安全置換</div>
+          <p class="field-hint">
+            基於零信任原則，你的 <strong>Cloudflare API Token</strong> 與 <strong>SUPERVISOR_TOKEN 明文</strong> 絕不會儲存或回傳至前端網頁。下方僅顯示加密狀態與 SHA-256 指紋供核對；如需替換監督者密鑰或管理 Cloudflare API Token，請透過直達按鈕於 Cloudflare 官方頁面操作。
+          </p>
+          <div class="cf-action-row">
+            <a
+              class="btn btn-soft btn-sm"
+              href="https://dash.cloudflare.com/?to=/:account/workers-and-pages"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              開啟 Cloudflare Workers 設定 ↗
+            </a>
+            <a
+              class="btn btn-soft btn-sm"
+              href="https://dash.cloudflare.com/profile/api-tokens"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              管理 Cloudflare API Tokens ↗
+            </a>
+            <button id="btn-gen-local-secret" type="button" class="btn btn-soft btn-sm">
+              本機生成高熵隨機密鑰
+            </button>
+          </div>
+          <div id="local-gen-output" class="token-reveal-row hidden">
+            <code id="local-gen-value" class="token-reveal-code"></code>
+            <button id="btn-copy-local-gen" type="button" class="btn btn-primary btn-sm">複製</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Topic Page Modal -->
+  <div id="topic-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="topic-modal-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="topic-modal-title" class="modal-title">開啟新議題頁面</h2>
+        <button id="btn-close-topic" type="button" class="btn-icon" aria-label="關閉">✕</button>
+      </div>
+      <form id="topic-form" class="modal-body">
+        <label class="field-label" for="new-topic-input">議題名稱</label>
+        <input id="new-topic-input" class="text-input" type="text" placeholder="例：Q1 上線前風險盤點" required />
+        <p class="field-hint">會開啟一個全新的獨立分頁（獨立對話串與分工看板），原本的議題與紀錄會完整保留在分頁列，除非由你主動刪除。</p>
+        <div class="modal-footer">
+          <button type="button" id="btn-cancel-topic" class="btn btn-soft btn-sm">取消</button>
+          <button type="submit" class="btn btn-primary btn-sm">建立新分頁</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Dedicated Top-Layer Token Reveal & Member Onboarding Modal -->
+  <div id="token-reveal-modal" class="modal-backdrop modal-backdrop-top hidden" role="dialog" aria-modal="true" aria-labelledby="token-reveal-title">
+    <div class="modal-card modal-card-reveal">
+      <div class="token-reveal-banner">
+        <div class="token-reveal-head">
+          <div class="token-reveal-badge-row">
+            <span id="token-reveal-pill" class="reveal-pill">✅ 新密鑰已生效</span>
+            <h2 id="token-reveal-title" class="modal-title">專屬密鑰與接入指令</h2>
+          </div>
+          <button id="btn-close-reveal" type="button" class="btn-icon" aria-label="關閉">✕</button>
+        </div>
+        <p id="token-reveal-sub" class="token-reveal-sub"></p>
+      </div>
+
+      <div class="modal-body">
+        <div id="token-plain-section" class="reveal-block">
+          <div class="td-label">專屬 Token（僅此次顯示明文，請立即複製）</div>
+          <div class="token-reveal-row">
+            <code id="token-reveal-value" class="token-reveal-code"></code>
+            <button id="btn-copy-revealed-token" type="button" class="btn btn-primary btn-sm">複製 Token</button>
+            <button id="btn-copy-revealed-env" type="button" class="btn btn-soft btn-sm">複製 .env</button>
+          </div>
+        </div>
+
+        <div class="reveal-cta-grid">
+          <button id="btn-copy-revealed-ai" type="button" class="btn btn-confirm">
+            🤖 複製 AI (Muse) 接入指令
+          </button>
+          <button id="btn-copy-revealed-human" type="button" class="btn btn-primary">
+            👤 複製人類網頁邀請
+          </button>
+        </div>
+
+        <div id="token-reveal-status" class="reveal-copied-status hidden"></div>
+
+        <div class="reveal-block">
+          <div class="td-label">AI (Muse) 接入指令預覽（可直接全選複製或點上方綠色鈕）</div>
+          <pre id="token-reveal-ai-preview" class="reveal-preview-code"></pre>
+        </div>
+
+        <div class="modal-footer">
+          <button id="btn-rotate-inside-reveal" type="button" class="btn btn-soft btn-sm hidden">
+            🔑 順便換發新 Token 並自動填入
+          </button>
+          <button id="btn-done-reveal" type="button" class="btn btn-primary btn-sm">我已保存，關閉</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/i18n.js?v=20261218e"></script>
+  <script src="/app.js?v=20261218e" type="module"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "Muse Amigos",
+  "short_name": "Muse Amigos",
+  "description": "監督者與多位 Meta Muse AI 即時討論、確認分工與平行執行的 Cloudflare 無邊框戰情室",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F2F1EC",
+  "theme_color": "#1D2330",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='44' fill='%231D2330'/%3E%3Ccircle cx='70' cy='96' r='26' fill='%2314B8A6'/%3E%3Ccircle cx='122' cy='96' r='26' fill='%23F59E0B'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}
